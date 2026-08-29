@@ -1,0 +1,12 @@
+# Telechargements cumules Klavye Kreyol Karukera (source: docs/stats/downloads.json du repo KreyolKeyb,
+# reconstruit depuis l'historique git). jour = jours depuis le debut de campagne 2026-07-12.
+# fiable = 1 quand la valeur vient de la Play Console ("source: Play Console (exact)"),
+# 0 quand c'est un palier arrondi saisi a la main (100 / 500 / 1000 / 3000).
+date,jour,telechargements,fiable
+2026-07-12,0,100,0
+2026-08-02,21,500,0
+2026-08-03,22,1000,0
+2026-08-12,31,3000,0
+2026-08-13,32,3147,1
+2026-08-16,35,3223,1
+2026-08-25,44,3356,1
