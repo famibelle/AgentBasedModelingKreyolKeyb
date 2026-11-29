@@ -19,13 +19,32 @@
 
 
 globals [
-  total-installations
-  total-uninstallations
+  ;; --- Compteurs ---
+  current-users          ;; stock courant d'utilisateurs actifs
+  cumulative-downloads   ;; TELECHARGEMENTS CUMULES (ne fait que croitre) = serie cible
+  total-uninstallations  ;; cumul des desinstallations
+  new-installs-this-tick ;; incidence du tick ( installs "pour la premiere fois" )
+
+  ;; --- Temps ---
+  current-day            ;; jour de campagne simule ( = ticks * days-per-tick )
+
+  ;; --- Choc exogene (presse, mise en avant) ---
+  ;; external-pulse-strength, media-pulse-start et media-pulse-end sont
+  ;; des SLIDERS (variables creees automatiquement).
+  ;; media-pulse-exposure est la valeur calculee = external-pulse-strength / 100.
+  media-pulse-exposure   ;; amplitude de l'impulsion (0..1), calculee au setup
+
+  ;; --- Serie observee (lue depuis data/adoption_observee.csv) ---
+  observed-days          ;; liste des jours observes
+  observed-cumulative    ;; cumules correspondants
+  observed-reliable      ;; 1 = valeur exacte Play Console, 0 = palier arrondi
+  data-loaded?           ;; le CSV a-t-il ete charge ?
 ]
 
 
 turtles-own [
-  installed?
+  installed?      ;; installe EN CE MOMENT
+  ever-installed? ;; a deja installe au moins une fois (= compte comme telechargement)
   community
   community-color
   desired-local-links
@@ -41,8 +60,23 @@ to setup
 
   clear-all
 
-  set total-installations 0
+  set current-users 0
+  set cumulative-downloads 0
   set total-uninstallations 0
+  set new-installs-this-tick 0
+
+  ;; --- Echelle de temps ---
+  ;; days-per-tick est un SLIDER (1 tick = N jours reels).
+  ;; current-day = jour de campagne simule, aligne sur le CSV.
+  set current-day 0
+
+  ;; --- Choc exogene : parametres par defaut (reglables via sliders) ---
+  ;; external-pulse-strength, media-pulse-start, media-pulse-end sont
+  ;; des SLIDERS. On convertit la force (%) en probabilite quotidienne.
+  set media-pulse-exposure external-pulse-strength / 100
+
+  ;; --- Chargement de la serie observee (pour tracer / comparer) ---
+  load-observed-data
 
 
   ;; -----------------------------------------------------------
@@ -51,8 +85,9 @@ to setup
 
   create-turtles population [
 
-    ;; Pas d'application au départ
+    ;; Pas d'application au depart
     set installed? false
+    set ever-installed? false
 
     ;; Attribution d'une communauté
     set community random number-of-communities
@@ -191,6 +226,7 @@ to setup
         ask n-of number-available candidates [
 
           set installed? true
+          set ever-installed? true
 
           ;; ---------------------------------------------------
           ;; UTILISATEUR
@@ -208,13 +244,174 @@ to setup
     ]
 
 
-  ;; Nombre réel d'utilisateurs au départ
+  ;; Nombre reel d'utilisateurs au depart.
 
-  set total-installations
-    count turtles with [installed?]
+  set current-users
+    count turtles with [ installed? ]
+
+  ;; Au lancement, chaque utilisateur initial = un telechargement.
+  ;; Le cumul ne redescendra jamais, meme si la personne desinstalle.
+
+  set cumulative-downloads
+    count turtles with [ ever-installed? ]
 
 
   reset-ticks
+end
+
+
+;; =============================================================
+;; CHARGEMENT DE LA SERIE OBSERVEE
+;; =============================================================
+;;
+;; La serie cible est le nombre de TELECHARGEMENTS CUMULES de
+;; l'application, jour par jour, depuis le debut de campagne
+;; (2026-07-12). Elle est lue depuis data/adoption_observee.csv.
+;;
+;; Le CSV est lu par rapport au dossier du modele ; le chemin
+;; "../data/..." est utilise car le modele est dans models/.
+;;
+;; Si la lecture echoue (fichier absent, sandbox, premiere
+;; version sans acces disque), on retombe sur les 7 points
+;; connus pour que le modele reste executable. Mettre a jour le
+;; CSV puis re-exécuter setup suffit a repartir des vraies donnees.
+
+to load-observed-data
+
+  set data-loaded? false
+  set observed-days []
+  set observed-cumulative []
+  set observed-reliable []
+
+  ;; --- Tentative de lecture du vrai CSV ---
+
+  let csv-filename "../data/adoption_observee.csv"
+
+  (carefully [
+
+    if file-exists? csv-filename [
+
+      file-open csv-filename
+
+      let lines []
+
+      while [ not file-at-end? ] [
+        set lines lput file-read-line lines
+      ]
+
+      file-close
+
+      foreach lines [ line ->
+
+        ;; Ignorer les commentaires (#) et l'en-tete.
+
+        if not csv-starts-with? line "#"
+           and not csv-starts-with? line "date,"
+           and length line > 0 [
+
+          let fields split-csv-line line ","
+
+          ;; Colonnes attendues : date,jour,telechargements,fiable
+          ;; Indices 1 = jour, 2 = cumule, 3 = fiable.
+
+          if length fields >= 4 [
+
+            let day read-number (item 1 fields)
+            let total read-number (item 2 fields)
+            let rel read-number (item 3 fields)
+
+            ;; On ne garde que les lignes numeriques valides.
+
+            if day != false
+               and total != false
+               and rel != false [
+
+              set observed-days
+                lput day observed-days
+              set observed-cumulative
+                lput total observed-cumulative
+              set observed-reliable
+                lput rel observed-reliable
+            ]
+          ]
+        ]
+      ]
+
+      if not empty? observed-days [
+        set data-loaded? true
+      ]
+    ]
+
+  ] [
+
+    ;; Lecture impossible (fichier absent, sandbox) : on garde
+    ;; les valeurs de repli definies plus bas.
+    set data-loaded? false
+  ])
+
+
+  ;; --- Repli : les 7 points connus du CSV (2026-11 import) ---
+
+  if not data-loaded? [
+
+    set observed-days
+      (list 0 21 22 31 32 35 44)
+    set observed-cumulative
+      (list 100 500 1000 3000 3147 3223 3356)
+    set observed-reliable
+      (list 0 0 0 0 1 1 1)
+  ]
+end
+
+
+;; -------------------------------------------------------------
+;; Aides de parsing CSV
+;; -------------------------------------------------------------
+
+to-report split-csv-line [ text sep ]
+
+  ;; Decoupe une ligne de CSV en liste de champs.
+
+  let result []
+  let rest text
+
+  while [ position sep rest != false ] [
+
+    let idx position sep rest
+    set result lput (substring rest 0 idx) result
+    set rest
+      substring rest (idx + length sep) (length rest)
+  ]
+
+  report lput rest result
+end
+
+
+to-report csv-starts-with? [ text prefix ]
+  report (
+    length text >= length prefix
+    and (substring text 0 (length prefix)) = prefix
+  )
+end
+
+
+to-report read-number [ text ]
+
+  ;; Renvoie le nombre lu, ou false si la chaine n'est pas un nombre.
+
+  let result false
+
+  (carefully [
+    set result read-from-string text
+  ] [
+    set result false
+  ])
+
+  if is-number? result [
+    report result
+  ]
+
+  report false
 end
 
 
@@ -568,57 +765,89 @@ to-report installation-probability
   [number-installed-neighbors]
 
   ;; -----------------------------------------------------------
-  ;; Influence du nombre d'amis.
+  ;; Deux voies d'adoption, combinees de fagon independante :
   ;;
-  ;; 0 ami  -> 0 %
-  ;; 1 ami  -> 5 %
-  ;; 2 amis -> 15 %
-  ;; 3 amis -> 35 %
-  ;; 4 amis -> 60 %
-  ;; 5+     -> 85 %
+  ;; 1) BOUCHE-A-OREILLE (social), fonction du nombre d'amis installes :
   ;;
-  ;; social-pressure agit comme multiplicateur.
+  ;;    0 ami  -> 0 %
+  ;;    1 ami  -> 5 %
+  ;;    2 amis -> 15 %
+  ;;    3 amis -> 35 %
+  ;;    4 amis -> 60 %
+  ;;    5+     -> 85 %
+  ;;
+  ;;    social-pressure agit comme multiplicateur.
+  ;;
+  ;; 2) EXPOSITION EXTERNE (presse, mise en avant Play, influenceur).
+  ;;    Independante du voisinage : c'est ce qui produit le "burst"
+  ;;    observe (Guadeloupe la 1ere, Canal 10, France-Antilles).
+  ;;    Active seulement pendant la fenetre media.
+  ;;
+  ;; Combinaison : P = 1 - (1 - P_social) * (1 - P_externe)
+  ;; (au moins une des deux voies declenche l'installation).
   ;; -----------------------------------------------------------
 
-  if number-installed-neighbors = 0 [
-    report 0
-  ]
+  ;; --- Voie 1 : bouche-a-oreille ---
 
-
-  let base-probability 0
-
+  let social-probability 0
 
   if number-installed-neighbors = 1 [
-    set base-probability 0.05
+    set social-probability 0.05
   ]
-
 
   if number-installed-neighbors = 2 [
-    set base-probability 0.15
+    set social-probability 0.15
   ]
-
 
   if number-installed-neighbors = 3 [
-    set base-probability 0.35
+    set social-probability 0.35
   ]
-
 
   if number-installed-neighbors = 4 [
-    set base-probability 0.60
+    set social-probability 0.60
   ]
-
 
   if number-installed-neighbors >= 5 [
-    set base-probability 0.85
+    set social-probability 0.85
   ]
 
+  set social-probability
+    social-probability * social-pressure / 100
 
-  ;; Pression sociale.
+
+  ;; --- Voie 2 : exposition externe (media) ---
+
+  let external-probability external-exposure-now
+
+
+  ;; --- Combinaison independante ---
 
   report
-    base-probability *
-    social-pressure /
-    100
+    1 - (1 - social-probability) * (1 - external-probability)
+end
+
+
+;; -------------------------------------------------------------
+;; EXPOSITION EXTERNE AU JOUR COURANT
+;; -------------------------------------------------------------
+;;
+;; Renvoie la probabilite d'installer "sans ami" aujourd'hui.
+;; Nulle hors de la fenetre media, egale a media-pulse-exposure
+;; pendant la fenetre.external-pulse-strength = 0 => aucun choc.
+
+to-report external-exposure-now
+
+  ;; Renvoie la probabilite d'installer "sans ami" aujourd'hui.
+  ;; Nulle hors de la fenetre media, egale a media-pulse-exposure
+  ;; pendant la fenetre. external-pulse-strength = 0 => aucun choc.
+
+  if media-pulse-exposure <= 0 [ report 0 ]
+
+  ifelse
+    current-day >= media-pulse-start
+    and current-day <= media-pulse-end
+  [ report media-pulse-exposure ]
+  [ report 0 ]
 end
 
 
@@ -675,105 +904,132 @@ end
 ;; SIMULATION
 ;; =============================================================
 
+;; =============================================================
+;; SIMULATION
+;; =============================================================
+;;
+;; Mise a jour en DEUX TEMPS :
+;;
+;;   Temps 1 : chaque agent calcule SA decision a partir de l'etat
+;;             du tick precedent. Rien n'est modifie.
+;;   Temps 2 : toutes les decisions sont appliquees.
+;;
+;; Sans cela, une personne installee dans le bloc installations
+;; pouvait etre desinstallee dans le meme tick (artefact d'ordre
+;; d'evaluation) - corrige ici.
+
 to go
 
+  ;; Avance du temps exprimee en JOURS.
+  set current-day
+    current-day + days-per-tick
+
+
   ;; ===========================================================
-  ;; INSTALLATIONS
+  ;; TEMPS 1 - PRISE DE DECISION
   ;; ===========================================================
+  ;;
+  ;; IMPORTANT : les decisions sont stockees dans des AGENTSETS.
+  ;; ask n'accepte que des agentsets (ou un agent) ; une LISTE
+  ;; d'agents construite avec "lput self" est silencieusement
+  ;; ignoree par ask, ce qui gelait toute la simulation
+  ;; (ni installation, ni tick) sans lever d'erreur.
 
-  ask turtles with [not installed?] [
-
-    ;; Nombre d'amis utilisant l'application.
-
-    let installed-neighbors
-      count link-neighbors with [
-        installed?
-      ]
-
-
-    ;; Probabilité individuelle.
-
-    let probability
-      installation-probability
-        installed-neighbors
-
-
-    ;; Tirage probabiliste.
-
-    if random-float 1 < probability [
-
-      set installed? true
-
-
-      ;; -------------------------------------------------------
-      ;; NOUVEL UTILISATEUR
-      ;; -------------------------------------------------------
-
-      set color lime
-      set shape "person"
-      set size 2
-    ]
+  ;; Installation : les agents non installes qui vont installer.
+  let to-install turtles with [
+    not installed?
+    and random-float 1 < installation-probability
+          count link-neighbors with [ installed? ]
   ]
 
 
-  ;; Nombre actuel d'utilisateurs.
-
-  set total-installations
-    count turtles with [
-      installed?
-    ]
-
-
-  ;; ===========================================================
-  ;; DESINSTALLATIONS
-  ;; ===========================================================
-
-  let number-of-uninstallations 0
-
-
-  ask turtles with [installed?] [
-
-    ;; Nombre d'amis utilisant encore l'application.
-
-    let installed-neighbors
-      count link-neighbors with [
-        installed?
-      ]
-
-
-    ;; Probabilité de désinstallation.
-
-    let probability
-      uninstall-probability
-        installed-neighbors
-
-
-    if random-float 1 < probability [
-
-      set installed? false
-
-
-      ;; Retour à l'apparence normale.
-
-      set color community-color
-      set shape "dot"
-      set size 0.4
-
-
-      set number-of-uninstallations
-        number-of-uninstallations + 1
-    ]
+  ;; Desinstallation : calculee sur l'etat AVANT les installations
+  ;; du tick (to-install n'a pas encore ete applique).
+  let to-uninstall turtles with [
+    installed?
+    and random-float 1 < uninstall-probability
+          count link-neighbors with [ installed? ]
   ]
 
 
-  ;; Compteur cumulatif des désinstallations.
+  ;; ===========================================================
+  ;; TEMPS 2 - APPLICATION
+  ;; ===========================================================
+
+  ;; --- Nouvelles installations ---
+
+  ask to-install [
+
+    set installed? true
+
+    ;; Premier telechargement de cette personne : le cumul monte.
+    ;; Un utilisateur qui re-installe plus tard n'est PAS recomppte
+    ;; (Play compte un telechargement par peripherique).
+
+    if not ever-installed? [
+      set ever-installed? true
+      set cumulative-downloads
+        cumulative-downloads + 1
+    ]
+
+    set color lime
+    set shape "person"
+    set size 2
+  ]
+
+
+  ;; --- Desinstallations ---
+
+  ask to-uninstall [
+
+    set installed? false
+
+    ;; Retour a l'apparence normale.
+    set color community-color
+    set shape "dot"
+    set size 0.4
+  ]
+
+
+  ;; ===========================================================
+  ;; COMPTEURS
+  ;; ===========================================================
+
+  set current-users
+    count turtles with [ installed? ]
+
+  set new-installs-this-tick
+    count to-install
 
   set total-uninstallations
-    total-uninstallations +
-    number-of-uninstallations
+    total-uninstallations + count to-uninstall
 
 
   tick
+end
+
+
+;; =============================================================
+;; MISE A L'ECHELLE : echantillon simule -> marche adressable
+;; =============================================================
+;;
+;; La simulation tourne sur "population" agents. Si population est
+;; plus petit que le marche adressable reel (market-size), on
+;; rapporte le cumul a la taille reelle du marche.
+;;
+;; population == market-size  =>  echelle 1 : le cumul simule est
+;; deja exprime en vrais telechargements.
+
+to-report scale-factor
+
+  ifelse population > 0
+  [ report market-size / population ]
+  [ report 1 ]
+end
+
+
+to-report downloads-scaled
+  report cumulative-downloads * scale-factor
 end]]></code>
   <widgets>
     <view x="320" wrappingAllowedX="true" y="20" frameRate="30.0" minPycor="-100" height="495" showTickCounter="true" patchSize="2.443" fontSize="10" wrappingAllowedY="true" width="495" tickCounterLabel="ticks" maxPycor="100" updateMode="1" maxPxcor="100" minPxcor="-100"></view>
@@ -781,35 +1037,46 @@ end]]></code>
     <slider x="40" step="100" y="80" max="100000" width="250" display="population" height="50" min="100" direction="Horizontal" default="100000.0" variable="population"></slider>
     <slider x="40" step="1" y="215" max="500" width="250" display="initial-users" height="50" min="1" direction="Horizontal" default="91.0" variable="initial-users"></slider>
     <button x="150" y="25" height="40" disableUntilTicks="false" forever="true" kind="Observer" width="55">go</button>
-    <plot x="305" autoPlotX="true" yMax="10.0" autoPlotY="true" y="580" xMin="0.0" height="175" legend="false" xMax="10.0" yMin="0.0" width="230" display="Installations">
-      <setup></setup>
+    <plot x="320" autoPlotX="true" yMax="10000.0" autoPlotY="true" y="580" xMin="0.0" height="220" legend="true" xMax="150.0" yMin="0.0" width="470" display="Telechargements cumules (simulation vs observe)">
+      <setup>clear-plot
+set-plot-x-range 0 150
+set-plot-y-range 0 10000</setup>
       <update></update>
-      <pen interval="1.0" mode="0" display="Installations" color="-7500403" legend="true">
-        <setup></setup>
-        <update>plot total-installations</update>
+      <pen interval="1.0" mode="0" display="Simule (cumul)" color="-7500403" legend="true">
+        <setup>set-current-plot-pen "Simule (cumul)"</setup>
+        <update>plotxy current-day downloads-scaled</update>
       </pen>
-      <pen interval="1.0" mode="0" display="Désinstallations" color="-2674135" legend="true">
-        <setup></setup>
-        <update>plot total-uninstallations</update>
+      <pen interval="1.0" mode="0" display="Desinstallations" color="-2674135" legend="true">
+        <setup>set-current-plot-pen "Desinstallations"</setup>
+        <update>plotxy current-day total-uninstallations</update>
+      </pen>
+      <pen interval="1.0" mode="2" display="Observe (CSV)" color="-16777216" legend="true">
+        <setup>set-current-plot-pen "Observe (CSV)"</setup>
+        <update>;; Pointe chaque observation du CSV, uniquement au setup
+;; (mode 2 = points ; redraw gere par le bouton setup).
+if ticks = 0 [
+  let i 0
+  foreach observed-days [ d ->
+    plotxy d (item i observed-cumulative)
+    set i i + 1
+  ]
+]</update>
       </pen>
     </plot>
     <slider x="40" step="1" y="140" max="50" width="250" display="number-of-communities" height="50" min="2" direction="Horizontal" default="10.0" variable="number-of-communities"></slider>
-    <slider x="40" step="1" y="405" max="10" width="250" display="uninstall-threshold" height="50" min="0" direction="Horizontal" default="1.0" variable="uninstall-threshold"></slider>
+    <slider x="40" step="1000" y="405" max="2000000" width="250" display="market-size" height="50" min="1000" direction="Horizontal" default="100000.0" variable="market-size"></slider>
     <slider x="40" step="1" y="285" max="50" width="250" display="local-friend-radius" height="50" min="1" direction="Horizontal" default="10.0" variable="local-friend-radius"></slider>
-    <slider x="40" step="1" y="340" max="10" width="250" display="social-threshold" height="50" min="1" direction="Horizontal" default="8.0" variable="social-threshold"></slider>
+    <slider x="40" step="0.25" y="340" max="4" width="250" display="days-per-tick" height="50" min="0.25" direction="Horizontal" default="1.0" variable="days-per-tick"></slider>
     <slider x="40" step="1" y="470" max="500" width="250" display="number-of-extra-community-bridges" height="50" min="0" direction="Horizontal" default="45.0" variable="number-of-extra-community-bridges"></slider>
     <slider x="40" step="1" y="530" max="100" width="250" display="social-pressure" height="50" min="0" direction="Horizontal" default="12.0" variable="social-pressure"></slider>
-    <slider x="580" step="1" y="555" max="100" width="250" display="uninstall-pressure" height="50" min="0" direction="Horizontal" default="2.0" variable="uninstall-pressure"></slider>
+    <slider x="40" step="1" y="590" max="100" width="250" display="uninstall-pressure" height="50" min="0" direction="Horizontal" default="2.0" variable="uninstall-pressure"></slider>
     <monitor x="585" precision="17" y="630" height="60" fontSize="11" width="100">count turtles with [installed?]</monitor>
     <slider x="690" step="1" y="655" max="10" width="250" display="initial-communities" height="50" min="1" direction="Horizontal" default="1.0" variable="initial-communities"></slider>
-    <plot x="45" autoPlotX="true" yMax="10.0" autoPlotY="true" y="585" xMin="0.0" height="175" legend="false" xMax="10.0" yMin="0.0" width="230" display="Taux d'adoption">
-      <setup></setup>
-      <update>plot 100 * count turtles with [installed?] / count turtles</update>
-      <pen interval="1.0" mode="0" display="% installés" color="-16777216" legend="true">
-        <setup></setup>
-        <update>100 * count turtles with [installed?] / count turtles</update>
-      </pen>
-    </plot>
+    <slider x="850" step="0.1" y="25" max="1" width="250" display="external-pulse-strength" height="50" min="0" direction="Horizontal" default="0.8" variable="external-pulse-strength"></slider>
+    <slider x="850" step="1" y="85" max="200" width="250" display="media-pulse-start" height="50" min="0" direction="Horizontal" default="22.0" variable="media-pulse-start"></slider>
+    <slider x="850" step="1" y="145" max="200" width="250" display="media-pulse-end" height="50" min="0" direction="Horizontal" default="31.0" variable="media-pulse-end"></slider>
+    <monitor x="850" precision="0" y="205" height="55" fontSize="11" width="245">word "Jour " current-day " | Telechargements : " round downloads-scaled</monitor>
+    <monitor x="850" precision="0" y="270" height="55" fontSize="11" width="245">ifelse-value data-loaded? [ "Donnees observees : CSV charge" ] [ "Donnees observees : repli memoire (7 points)" ]</monitor>
   </widgets>
   <info>## WHAT IS IT?
 
