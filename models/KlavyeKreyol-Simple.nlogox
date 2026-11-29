@@ -167,9 +167,26 @@ set-plot-y-range 0 1000</setup>
   </widgets>
   <info>## WHAT IS IT?
 
-Version simplifiee du modele de diffusion `KlavyeKreyol.nlogox`. Elle represente la
-propagation d'une application (clavier Kreyle) par bouche-a-oreille dans une population
-organisee en communautes reliees par un reseau local.
+Cette simulation represente la diffusion de **Klavye Kréyòl Karukera**, le clavier
+creole guadeloupeen pour Android edite par Potomitan : il propose les mots kreole pendant
+la frappe (corpus des auteurs guadeloupeens : Sylviane Telchid, Sonny Rupaire, Max Rippon),
+remet les accents oublies (« kreyol » devient « kréyòl » a l'espace), rattrape les fautes
+de frappe et propose le francais en seconde ligne. Gratuit, open source, sans pub, 100 %
+hors ligne (rien de tape ne quitte le telephone), Android 7.0+. Sur Google Play : plus de
+3 000 telechargements, 4,4/5 (55 avis). Six jeux et le carnet Sanblé entretiennent
+l'habitude d'ecrire en kreole : c'est le materiau du bouche-a-oreille simulé ici.
+
+Version simplifiee du modele `KlavyeKreyol.nlogox`. Elle represente la propagation de
+l'application par bouche-a-oreille seul, dans une population organisee en communautes
+reliees par un reseau local.
+
+**Limite assumee - et volontaire** : cette version ne contient AUCUN choc externe. Or la
+courbe reelle de Klavye Kréyòl presente un BURST aux jours 22-31 (~19 telechargements/jour
+avant, ~222/jour pendant, ~20/jour apres), provoque par les passages medias : **sujet au
+journal de 19h30 de Guadeloupe la 1ere, chronique Tech sur Canal 10, entretien dans
+France-Antilles**. Le modele simplifie ne peut donc PAS reproduire ce pic : il ne produit
+que le regime social lent. C'est precisement ce qui motive la version complete, ou le
+burst est joue par une fenetre d'exposition mediatique.
 
 ## HOW IT WORKS
 
@@ -215,6 +232,10 @@ Virus on a Network et Disease Spread dans la bibliotheque de modeles NetLogo.
 
 ## CREDITS AND REFERENCES
 
-Adapte du modele `KlavyeKreyol.nlogox` (projet Klavye Kreyol Karukera).
+Adapte du modele `KlavyeKreyol.nlogox` (projet Klavye Kreyol Karukera, Potomitan).
+Application : https://play.google.com/store/apps/details?id=com.potomitan.kreyolkeyboard
+Presse / passages TV (Guadeloupe la 1ere, Canal 10, France-Antilles) :
+https://famibelle.github.io/KreyolKeyb/presskit.html
+Code, donnees et audit : https://github.com/famibelle/AgentBasedModelingKreyolKeyb
 </info>
 </model>

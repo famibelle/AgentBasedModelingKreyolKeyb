@@ -1080,39 +1080,107 @@ if ticks = 0 [
   </widgets>
   <info>## WHAT IS IT?
 
-(a general understanding of what the model is trying to show or explain)
+Ce modèle simule la diffusion de l'application **Klavyé Kréyòl Karukera**, le clavier
+créole guadeloupéen pour Android édité par Potomitan, et la compare à ses VRAIS
+téléchargements Google Play, jour par jour, depuis le lancement de campagne
+(12 juillet 2026).
+
+**L'application en bref :**
+- Klavyé Kréyòl Karukera propose les mots kréyòl pendant la frappe (corpus des auteurs
+  guadeloupéens : Sylviane Telchid, Sonny Rupaire, Max Rippon et d'autres), remet les
+  accents oubliés (« kreyol » devient « kréyòl » à l'espace), rattrape les fautes de
+  frappe et propose le français en seconde ligne : un seul clavier pour les deux langues.
+- Gratuit, open source, sans pub, 100 % hors ligne : rien de ce qui est tapé ne quitte
+  le téléphone. Android 7.0 et plus récent.
+- Sur Google Play : plus de 3 000 téléchargements, note 4,4/5 (55 avis).
+- Six petits jeux et le carnet Sanblé (chaque mot gagné devient une carte avec son sens
+  et une phrase d'auteur, révisée par Sonjé) entretiennent l'habitude d'écrire en kréyòl
+  : c'est le matériau du bouche-à-oreille que le modèle représente.
+
+**La courbe observée (data/adoption_observee.csv) présente trois régimes :**
+1. Jours 1 à 21 : régime lent (~19 téléchargements/jour), bouche-à-oreille seul.
+2. Jours 22 à 31 : le BURST (~222/jour, x11). Il correspond aux passages médias :
+   **sujet au journal de 19h30 de Guadeloupe la 1ère, chronique Tech sur Canal 10, et
+   entretien dans France-Antilles** (« Si le créole guadeloupéen n'existe pas, petit à
+   petit, on s'efface »). Le modèle le reproduit par la fenêtre d'exposition médiatique
+   (sliders external-pulse-strength, media-pulse-start, media-pulse-end).
+3. Jour 32 et après : retour au rythme du bouche-à-oreille (~15-25/jour), sur une base
+   d'utilisateurs plus large.
 
 ## HOW IT WORKS
 
-(what rules the agents use to create the overall behavior of the model)
+100 000 personnes sont réparties en communautés (posées sur les terres réelles de
+l'archipel dans la version web : Basse-Terre, Grande-Terre, Marie-Galante, La Désirade,
+proportionnellement à leur surface). Chacune se choisit des amis proches dans sa
+communauté ; des personnes-ponts relient les communautés entre elles.
+
+A chaque tick (= days-per-tick jours), une personne non installée installe l'application
+si l'une de deux voies la déclenche :
+- le BOUCHE-A-OREILLE : probabilité croissante avec le nombre d'amis installés
+  (1 ami : 5 %, 2 : 15 %, 3 : 35 %, 4 : 60 %, 5+ : 85 %), modulée par social-pressure ;
+- l'EXPOSITION EXTERNE : probabilité quotidienne indépendante du voisinage, active
+  seulement pendant la fenêtre média (le burst TV/presse des jours 22-31).
+
+Les décisions sont prises en DEUX TEMPS (calcul sur l'état de la veille, puis
+application) pour éviter qu'une personne installe et désinstalle le même tick.
+Le compteur tracé est le CUMUL des téléchargements (une personne = un téléchargement,
+même si elle désinstalle puis réinstalle) : c'est la série que joue Google Play.
 
 ## HOW TO USE IT
 
-(how to use the model, including a description of each of the items in the Interface tab)
+Sliders de structure : population, number-of-communities, initial-communities et
+initial-users (le noyau de départ), local-friend-radius, number-of-extra-community-bridges.
+Sliders de comportement : social-pressure, uninstall-pressure, days-per-tick.
+Sliders du choc média : external-pulse-strength (0 = aucun choc), media-pulse-start et
+media-pulse-end (fenêtre des jours 22-31 pour rejouer les passages TV/presse).
+market-size ramène l'échantillon simulé à la taille réelle du marché adressable.
+Le moniteur du bas indique le jour de campagne et les téléchargements cumulés ; le
+graphique compare la simulation (ligne) aux sept points réels du Play Store (points
+noirs). SETUP puis GO.
 
 ## THINGS TO NOTICE
 
-(suggested things for the user to notice while running the model)
+Sans choc média (external-pulse-strength = 0), la courbe reste lente du début à la fin :
+un modèle purement pair-à-pair NE PRODUIT JAMAIS le burst observé. C'est la leçon
+principale de la simulation. Avec la fenêtre média réglée sur les jours 22-31, le pic
+apparaît, suivi de l'effondrement d'incidence — exactement la signature des données.
 
 ## THINGS TO TRY
 
-(suggested things for the user to try to do (move sliders, switches, etc.) with the model)
+- Passer external-pulse-strength de 0 à 0,8 : mesurer la part des téléchargements due
+  à la télé et à la presse seule.
+- Avancer media-pulse-start : le burst est-il aussi fort si le sujet TV arrive plus tôt,
+  sur un réseau moins préparé par le bouche-à-oreille ?
+- Monter number-of-extra-community-bridges : les ponts aident-ils la vague à sortir des
+  communautés initiales ?
 
 ## EXTENDING THE MODEL
 
-(suggested things to add or change in the Code tab to make the model more complicated, detailed, accurate, etc.)
+Version pédagogique allégée : KlavyeKreyol-Simple.nlogox (sans média, CSV ni mise à
+l'échelle). Pistes : rétention observée (play Console « périphériques actifs ») pour
+identifier uninstall-pressure ; plusieurs chocs média datés ; calibration automatique
+(BehaviorSpace / BehaviorSearch) sur la série complète.
 
 ## NETLOGO FEATURES
 
-(interesting or unusual features of NetLogo that the model uses, particularly in the Code tab; or where workarounds were needed for missing features)
+Lecture du CSV observe depuis le dossier du modele (file-open, parsing maison, repli en
+memoire si absent) ; decisions en deux temps via agentsets (`turtles with` puis `ask`) ;
+drapeau `ever-installed?` par agent pour un cumul non redescendant ; mise à l'echelle
+`market-size / population` ; experience BehaviorSpace embarquee dans le fichier.
 
 ## RELATED MODELS
 
-(models in the NetLogo Models Library and elsewhere which are of related interest)
+Virus on a Network, Disease Spread et Epidemic Modeling dans la bibliotheque NetLogo ;
+modeles de diffusion de l'innovation (Bass, seuils de Granovetter).
 
 ## CREDITS AND REFERENCES
 
-(a reference to the model's URL on the web if it has one, as well as any other necessary credits, citations, and links)
+Projet Klavye Kreyol Karukera (Potomitan).
+Application : https://play.google.com/store/apps/details?id=com.potomitan.kreyolkeyboard
+Site et presse (Guadeloupe la 1ere, Canal 10, France-Antilles) :
+https://famibelle.github.io/KreyolKeyb/presskit.html
+Code, donnees et audit : https://github.com/famibelle/AgentBasedModelingKreyolKeyb
+Simulation interactive : https://famibelle.github.io/KreyolKeyb/modele-diffusion.html
 </info>
   <turtleShapes>
     <shape name="default" rotatable="true" editableColorIndex="0">
