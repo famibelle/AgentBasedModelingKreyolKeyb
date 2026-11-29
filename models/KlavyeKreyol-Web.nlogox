@@ -39,6 +39,13 @@ globals [
   observed-cumulative    ;; cumules correspondants
   observed-reliable      ;; 1 = valeur exacte Play Console, 0 = palier arrondi
   data-loaded?           ;; le CSV a-t-il ete charge ?
+
+  ;; --- Carte de Guadeloupe (vectoriel embarque) ---
+  gpe-polygons           ;; liste de polygones [x1 y1 x2 y2 ...] = littoral
+  gpe-bboxes             ;; boites englobantes [xmin ymin xmax ymax]
+  gpe-areas              ;; surface de chaque ile (patches), poids de tirage
+  community-seats        ;; par communaute : [x y ile] du siege
+  community-homes        ;; par communaute : agentset de patches habitables
 ]
 
 
@@ -50,6 +57,12 @@ turtles-own [
   desired-local-links
   bridge-person?
 ]
+
+patches-own [
+  land?          ;; true = terre (peinte par setup-guadeloupe-map)
+  island-index   ;; indice du polygone gpe-polygons, -1 = mer
+]
+
 
 
 ;; =============================================================
@@ -77,6 +90,16 @@ to setup
 
   ;; --- Chargement de la serie observee (pour tracer / comparer) ---
   load-observed-data
+
+
+  ;; -----------------------------------------------------------
+  ;; CARTE DE GUADELOUPE + SIEGES DES COMMUNAUTES
+  ;; (doit preceder la creation des personnes : le placement
+  ;; des tortues s'appuie sur community-homes)
+  ;; -----------------------------------------------------------
+
+  setup-guadeloupe-map
+  setup-community-seats
 
 
   ;; -----------------------------------------------------------
@@ -300,6 +323,311 @@ to load-observed-data
 end
 
 ;; =============================================================
+;; CARTE DE GUADELOUPE (version web : trace vectoriel embarque)
+;; =============================================================
+;;
+;; Le contour provient du SVG de la landing page KreyolKeyb
+;; (assets/carte-guadeloupe.svg), converti en polygones embarques
+;; le 2026-11-29. NetLogo Web ne peut charger aucune image
+;; externe : l'ile est donc peinte en patchs (mer + terre) et sert
+;; de territoire aux communautes. Coordonnees monde (ile ~190 px
+;; sur le monde -100..100). Re-executer le script de conversion si
+;; le SVG change.
+
+to setup-guadeloupe-map
+
+  set gpe-polygons
+    (list
+      ;; Marie-Galante
+      (list
+          46.9 -60.7
+          46.0 -65.9
+          41.8 -70.0
+          27.9 -74.9
+          20.8 -73.8
+          14.5 -60.7
+          20.0 -49.5
+          24.3 -44.7
+          29.4 -41.8
+          35.2 -43.1
+          39.8 -47.1
+          42.6 -54.1
+          46.1 -57.5
+      )
+      ;; La Desirade
+      (list
+          95.0 40.7
+          76.4 29.9
+          70.9 30.7
+          83.3 40.2
+          89.0 42.6
+      )
+      ;; Basse-Terre
+      (list
+          -37.2 25.8
+          -38.0 19.1
+          -36.3 14.3
+          -42.1 12.9
+          -43.7 10.3
+          -43.2 -1.0
+          -40.2 -9.6
+          -38.6 -22.9
+          -40.5 -35.9
+          -47.9 -44.9
+          -70.8 -56.5
+          -72.6 -51.5
+          -70.8 -49.8
+          -72.5 -46.5
+          -79.7 -40.6
+          -83.2 -32.6
+          -85.3 -31.3
+          -88.1 -22.6
+          -88.3 -3.3
+          -91.8 5.5
+          -90.7 9.1
+          -94.9 17.3
+          -94.9 32.3
+          -88.7 41.3
+          -85.3 44.2
+          -80.9 45.3
+          -74.8 40.7
+          -60.3 36.5
+          -52.2 32.2
+          -48.2 27.3
+          -51.6 25.8
+          -49.3 24.8
+          -48.2 25.8
+          -45.0 22.3
+          -41.6 26.8
+          -38.6 27.3
+      )
+      ;; Grande-Terre
+      (list
+          -35.4 25.8
+          -31.5 38.6
+          -29.3 41.3
+          -24.9 42.4
+          -24.0 45.3
+          -25.1 50.3
+          -30.6 52.5
+          -33.1 65.9
+          -26.4 75.1
+          -16.2 81.5
+          -3.7 71.6
+          -1.0 66.5
+          -0.1 51.2
+          6.5 41.3
+          12.9 37.4
+          14.5 39.2
+          24.3 37.4
+          48.2 20.5
+          54.0 17.9
+          49.4 15.7
+          37.4 19.1
+          -4.0 9.6
+          -16.1 5.5
+          -25.8 8.1
+          -33.0 13.0
+          -35.4 16.1
+          -36.3 22.3
+      )
+      ;; Les Saintes / Petite-Terre
+      (list
+          -54.3 -75.5
+          -52.3 -78.3
+          -55.0 -81.5
+          -57.5 -80.0
+          -56.6 -76.8
+      )
+      ;; Les Saintes / Petite-Terre
+      (list
+          -40.6 -73.8
+          -44.3 -77.9
+          -46.8 -78.7
+          -47.5 -77.6
+          -43.8 -73.2
+          -41.0 -73.2
+      )
+    )
+
+  ;; Boites englobantes [xmin ymin xmax ymax] de chaque ile.
+
+  set gpe-bboxes
+    (list
+      (list 14.5 -74.9 46.9 -41.8)
+      (list 70.9 29.9 95.0 42.6)
+      (list -94.9 -56.5 -36.3 45.3)
+      (list -36.3 5.5 54.0 81.5)
+      (list -57.5 -81.5 -52.3 -75.5)
+      (list -47.5 -78.7 -40.6 -73.2)
+    )
+
+  ;; Surface en patches = poids de tirage des communautes.
+
+  set gpe-areas
+    (list
+      737
+      102
+      4077
+      3074
+      18
+      18
+    )
+
+  ;; --- Mer ---
+
+  ask patches [
+    set pcolor 93
+    set land? false
+    set island-index -1
+  ]
+
+
+  ;; --- Terre ---
+  ;; Test point-dans-polygone limite aux patchs de la boite
+  ;; englobante de chaque ile (rapide meme en JavaScript).
+
+  let idx 0
+
+  foreach gpe-polygons [ poly ->
+
+    let bb item idx gpe-bboxes
+
+    ask patches with [
+      not land?
+      and pxcor >= item 0 bb and pxcor <= item 2 bb
+      and pycor >= item 1 bb and pycor <= item 3 bb
+    ] [
+      if point-in-polygon pxcor pycor poly [
+        set land? true
+        set island-index idx
+        set pcolor 34
+      ]
+    ]
+
+    set idx idx + 1
+  ]
+end
+
+
+to-report point-in-polygon [ x y poly ]
+
+  ;; Ray casting sur liste plate [x1 y1 x2 y2 ...],
+  ;; polygone ferme implicitement.
+
+  let inside false
+  let n length poly / 2
+  let i 0
+
+  while [ i < n ] [
+
+    let x1 item (2 * i) poly
+    let y1 item (2 * i + 1) poly
+
+    let j
+      ifelse-value (i + 1 = n) [ 0 ] [ i + 1 ]
+
+    let x2 item (2 * j) poly
+    let y2 item (2 * j + 1) poly
+
+    if (y1 > y) != (y2 > y)
+       and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 [
+      set inside not inside
+    ]
+
+    set i i + 1
+  ]
+
+  report inside
+end
+
+
+to setup-community-seats
+
+  ;; Un siege par communaute, tire sur une ile choisie
+  ;; proportionnellement a sa surface : les grandes iles recoivent
+  ;; plus de communautes que les rochers voisins.
+
+  let seats []
+  let c 0
+
+  while [ c < number-of-communities ] [
+
+    let isl pick-island-by-area
+
+    let candidates patches with [ land? and island-index = isl ]
+
+    if not any? candidates [
+      set candidates patches with [ land? ]
+    ]
+
+    let seat one-of candidates
+
+    set seats lput (list [pxcor] of seat
+                      [pycor] of seat
+                      isl) seats
+
+    set c c + 1
+  ]
+
+  set community-seats seats
+
+
+  ;; Pour chaque communaute, la ZONE PRE-CALCULEE autour de son
+  ;; siege (agentset de patchs) : evite de scanner le monde entier
+  ;; pour chaque tortue, ce qui serait trop lent en navigateur.
+
+  let neighborhoods []
+  set c 0
+
+  while [ c < number-of-communities ] [
+
+    let seat item c community-seats
+    let isl item 2 seat
+
+    let candidates patches with [
+      land?
+      and island-index = isl
+      and abs (pxcor - item 0 seat) <= 12
+      and abs (pycor - item 1 seat) <= 12
+    ]
+
+    if not any? candidates [
+      set candidates patches with [ land? and island-index = isl ]
+    ]
+
+    if not any? candidates [
+      set candidates patches with [ land? ]
+    ]
+
+    set neighborhoods lput candidates neighborhoods
+    set c c + 1
+  ]
+
+  set community-homes neighborhoods
+end
+
+
+to-report pick-island-by-area
+
+  ;; Ile au hasard ponderee par sa surface.
+
+  let total sum gpe-areas
+  let r random-float total
+  let acc 0
+  let i 0
+
+  while [ i < length gpe-areas ] [
+    set acc acc + item i gpe-areas
+    if r < acc [ report i ]
+    set i i + 1
+  ]
+
+  report length gpe-areas - 1
+end
+
+
+;; =============================================================
 ;; DISTRIBUTION DU NOMBRE DE LIENS
 ;; =============================================================
 
@@ -341,88 +669,18 @@ end
 
 to position-in-community
 
-  ;; Organisation des communautés en grille.
+  ;; La communaute possede une zone pre-calculee sur son ile
+  ;; (voir setup-community-seats) : chaque personne recoit une
+  ;; parcelle tiree au hasard dans cette zone.
 
-  let columns
-    ceiling sqrt number-of-communities
+  let homes
+    ifelse-value (community < length community-homes)
+      [ item community community-homes ]
+      [ patches with [ land? ] ]
 
+  let target one-of homes
 
-  let rows
-    ceiling (
-      number-of-communities /
-      columns
-    )
-
-
-  let column
-    community mod columns
-
-
-  let row
-    floor (
-      community /
-      columns
-    )
-
-
-  ;; Dimensions du World.
-
-  let w-width
-    max-pxcor -
-    min-pxcor + 1
-
-
-  let w-height
-    max-pycor -
-    min-pycor + 1
-
-
-  ;; Dimensions d'une zone de communauté.
-
-  let cell-width
-    w-width /
-    columns
-
-
-  let cell-height
-    w-height /
-    rows
-
-
-  ;; Centre de la communauté.
-
-  let center-x
-    min-pxcor +
-    (column + 0.5) *
-    cell-width
-
-
-  let center-y
-    min-pycor +
-    (row + 0.5) *
-    cell-height
-
-
-  ;; Dispersion des personnes.
-
-  let spread-x
-    cell-width *
-    0.75
-
-
-  let spread-y
-    cell-height *
-    0.75
-
-
-  setxy
-    center-x +
-    random-float spread-x -
-    spread-x / 2
-
-    center-y +
-    random-float spread-y -
-    spread-y / 2
+  setxy [pxcor] of target [pycor] of target
 end
 
 
