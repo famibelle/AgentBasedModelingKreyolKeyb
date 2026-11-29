@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8"?>
+<model version="NetLogo 7.0.4" snapToGrid="true">
+  <code><![CDATA[;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; VERSION SIMPLIFIEE - diffusion d'une application
+;;
+;; Compare a KlavyeKreyol.nlogox, cette version garde l'ADN du
+;; modele (communautés, reseau local, bouche-a-oreille, cumul des
+;; telechargements) et retire tout le reste :
+;;
+;;   SUPPRIME : choc media externe, ponts intercommunautaires,
+;;             ponts, lecture CSV, mise a l'echelle marche,
+;;             distribution de degree, personnes-ponts.
+;;   GARDE    : agents en communautes, liens distants de k,
+;;             adoption probabiliste selon les amis installes,
+;;             compteur "cumul" non redescendant, 2 temps.
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+globals [
+  cumulative-downloads   ;; cumul des telechargements (ne redescend jamais)
+  current-day            ;; jour de campagne simule
+]
+
+turtles-own [
+  installed?      ;; installe EN CE MOMENT
+  ever-installed? ;; a deja installe au moins une fois
+  community
+  community-color
+]
+
+;; =============================================================
+;; SETUP
+;; =============================================================
+
+to setup
+  clear-all
+  set cumulative-downloads 0
+  set current-day 0
+
+  create-turtles population [
+    set installed? false
+    set ever-installed? false
+    set community random number-of-communities
+    set community-color (community mod 14) * 10 + 5
+    ;; Dispersion autour du centre de la communaute.
+    let columns ceiling sqrt number-of-communities
+    let cx (-95) + ((community mod columns) + 0.5) * (190 / columns)
+    let cy (-95) + ((floor (community / columns)) + 0.5) * (190 / ceiling (number-of-communities / columns))
+    setxy cx + random-float 25 - 12.5
+          cy + random-float 25 - 12.5
+    set color community-color
+    set shape "dot"
+    set size 0.5
+  ]
+
+  create-local-network
+
+  ask links [
+    ;; Liens visibles uniquement entre communautes differentes.
+    set hidden? ([community] of end1 = [community] of end2)
+  ]
+
+  ;; Utilisateurs initiaux : un noyau au depart.
+  let number-initial
+    min list initial-users count turtles
+
+  ask n-of number-initial turtles [
+    set installed? true
+    set ever-installed? true
+    set color lime
+    set shape "person"
+    set size 1.5
+  ]
+
+  set cumulative-downloads count turtles with [ ever-installed? ]
+  reset-ticks
+end
+
+;; =============================================================
+;; RESEAU LOCAL : chaque personne cherche "friends-per-person"
+;; amis proches dans SA communaute. On ne cree le lien que si
+;; end1 < end2, pour ne pas le creer deux fois.
+;; =============================================================
+
+to create-local-network
+  ask turtles [
+    ;; On ne considere que les personnes d'indice inferieur :
+    ;; chaque lien potentiel n'est examine qu'une fois.
+    let candidates other turtles in-radius 8 with [
+      community = [community] of myself
+      and self < [self] of myself
+    ]
+    if any? candidates [
+      let number-to-connect
+        min list friends-per-person count candidates
+      create-links-with n-of number-to-connect candidates
+    ]
+  ]
+end
+
+;; =============================================================
+;; PROBABILITE D'INSTALLATION : bouche-a-oreille seulement.
+;; social-pressure regle l'intensite (0 = rien, 100 = plein).
+;; =============================================================
+
+to-report installation-probability [friends]
+  let p 0
+  if friends = 1 [ set p 0.05 ]
+  if friends = 2 [ set p 0.15 ]
+  if friends = 3 [ set p 0.35 ]
+  if friends >= 4 [ set p 0.60 ]
+  report p * social-pressure / 100
+end
+
+;; =============================================================
+;; SIMULATION : deux temps (decisions, puis application).
+;; Sans ce tri, une personne installee dans le tick pouvait etre
+;; desinstallee le meme tick (artefact d'ordre d'evaluation).
+;; =============================================================
+
+to go
+  set current-day current-day + days-per-tick
+
+  let to-install turtles with [
+    not installed?
+    and random-float 1 < installation-probability
+          count link-neighbors with [ installed? ]
+  ]
+
+  ask to-install [
+    set installed? true
+    if not ever-installed? [
+      set ever-installed? true
+      set cumulative-downloads cumulative-downloads + 1
+    ]
+    set color lime
+    set shape "person"
+    set size 1.5
+  ]
+
+  tick
+end]]></code>
+  <widgets>
+    <view x="320" wrappingAllowedX="true" y="20" frameRate="30.0" minPycor="-100" height="495" showTickCounter="true" patchSize="4.5" fontSize="10" wrappingAllowedY="true" width="495" tickCounterLabel="ticks" maxPycor="100" updateMode="1" maxPxcor="100" minPxcor="-100"></view>
+    <button x="50" y="25" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="55">setup</button>
+    <button x="150" y="25" height="40" disableUntilTicks="false" forever="true" kind="Observer" width="55">go</button>
+    <slider x="40" step="100" y="80" max="5000" width="250" display="population" height="50" min="100" direction="Horizontal" default="2000.0" variable="population"></slider>
+    <slider x="40" step="1" y="140" max="20" width="250" display="number-of-communities" height="50" min="2" direction="Horizontal" default="8.0" variable="number-of-communities"></slider>
+    <slider x="40" step="1" y="200" max="5" width="250" display="friends-per-person" height="50" min="1" direction="Horizontal" default="2.0" variable="friends-per-person"></slider>
+    <slider x="40" step="1" y="260" max="500" width="250" display="initial-users" height="50" min="1" direction="Horizontal" default="20.0" variable="initial-users"></slider>
+    <slider x="40" step="1" y="320" max="100" width="250" display="social-pressure" height="50" min="0" direction="Horizontal" default="15.0" variable="social-pressure"></slider>
+    <slider x="40" step="0.25" y="380" max="4" width="250" display="days-per-tick" height="50" min="0.25" direction="Horizontal" default="1.0" variable="days-per-tick"></slider>
+    <monitor x="40" y="440" height="55" fontSize="11" width="250" precision="0">word "Jour " current-day " | Telechargements : " cumulative-downloads</monitor>
+    <plot x="320" autoPlotX="true" yMax="1000.0" autoPlotY="true" y="580" xMin="0.0" height="220" legend="true" xMax="120.0" yMin="0.0" width="470" display="Telechargements cumules (modele simple)">
+      <setup>clear-plot
+set-plot-x-range 0 120
+set-plot-y-range 0 1000</setup>
+      <update></update>
+      <pen interval="1.0" mode="0" display="Cumul" color="-7500403" legend="true">
+        <setup>set-current-plot-pen "Cumul"</setup>
+        <update>plotxy current-day cumulative-downloads</update>
+      </pen>
+      <pen interval="1.0" mode="0" display="Utilisateurs actuels" color="-2674135" legend="true">
+        <setup>set-current-plot-pen "Utilisateurs actuels"</setup>
+        <update>plotxy current-day count turtles with [ installed? ]</update>
+      </pen>
+    </plot>
+  </widgets>
+  <info>## WHAT IS IT?
+
+Version simplifiee du modele de diffusion `KlavyeKreyol.nlogox`. Elle represente la
+propagation d'une application (clavier Kreyle) par bouche-a-oreille dans une population
+organisee en communautes reliees par un reseau local.
+
+## HOW IT WORKS
+
+Chaque personne appartient a une communaute et cherche `friends-per-person` amis proches
+dans sa communaute. A chaque tick, une personne non installee installe l'application avec
+une probabilite qui depend du nombre d'amis installes (1 ami : 5 %, 2 : 15 %, 3 : 35 %,
+4+ : 60 %), modulee par `social-pressure`. Le compteur trace est le CUMUL des
+telechargements : une personne qui installe pour la premiere fois le fait monter, et il ne
+redescend jamais. Les decisions sont calculees avant d'etre appliquees (deux temps), pour
+eviter les artefacts d'ordre d'evaluation.
+
+## HOW TO USE IT
+
+Regler `population`, `number-of-communities`, `friends-per-person`, `initial-users` et
+`social-pressure`, puis SETUP et GO. Le graphe trace le cumul des telechargements et le
+nombre d'utilisateurs actifs jour par jour (`days-per-tick` jours par tick).
+
+## THINGS TO NOTICE
+
+La courbe du cumul est en S (sigmoide) : lente au depart, puis rapide quand les noyaux
+d'installes entourent des non-installes, puis ralentissement quand la majorite a installe.
+
+## THINGS TO TRY
+
+Monter `social-pressure` : la vague demarre plus tot. Reduire `friends-per-person` :
+la diffusion peut rester bloquee dans les communautes sans noyau initial.
+
+## EXTENDING THE MODEL
+
+La version complete (`KlavyeKreyol.nlogox`) ajoute ce qui manque ici : choc exogene
+(presse / mise en avant), ponts intercommunautaires et personnes-ponts, desinstallation,
+comparaison a une serie observee (CSV Play Console) et mise a l'echelle vers la taille du
+marche.
+
+## NETLOGO FEATURES
+
+`in-radius` + `n-of` pour le reseau local ; decision en deux temps (`turtles with` puis
+`ask`) ; compteur cumulatif via un drapeau `ever-installed?` par agent.
+
+## RELATED MODELS
+
+Virus on a Network et Disease Spread dans la bibliotheque de modeles NetLogo.
+
+## CREDITS AND REFERENCES
+
+Adapte du modele `KlavyeKreyol.nlogox` (projet Klavye Kreyol Karukera).
+</info>
+</model>
